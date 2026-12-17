@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "xRadioText"
+version = "0.2.0.dev1"
+description = "xSchedule RadioText encoder and offline FM rehearsal tools"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+license-files = ["JMPX-LICENSE.txt"]
+
+[project.scripts]
+xradiotext = "xradiotext:main"
+xradiotext-decode = "xrt_decode:main"
+
+[tool.setuptools]
+py-modules = ["xradiotext", "xrt_meta", "xrt_audio", "xrt_dashboard", "xrt_rehearse", "xrt_decode"]
+
+[tool.setuptools.data-files]
+"share/xradiotext" = ["player.conf.in"]

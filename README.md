@@ -13,6 +13,87 @@ The first line is the fixed station name (PS). The second is RadioText (RT). You
 
 **Prototype status:** A stock BaseWish transmitter and a car radio displayed changing text in a field test. The setup needs a wide audio path. A transmitter can sound excellent and still discard the data. [Try the one-minute receiver test](#try-the-one-minute-receiver-test) before changing anything in your show.
 
+## Rehearse without broadcasting
+
+This branch is for development. The [original prototype](https://github.com/Rauglothgor/xRadioText/tree/d8208115d2ef975775cc4fa05697964ea5235dcb) is the version to compare against. Standard RadioText worked in a car. RT+ and the audio controls have been tested in software only.
+
+Use Python 3.10 or newer on Windows or Linux. In a virtual environment, run these commands from the project folder. On Windows, use `py` instead of `python` if necessary.
+
+```sh
+python -m pip install .
+xradiotext --rehearse demo.wav --rt-plus --limit
+xradiotext-decode demo.wav
+```
+
+The built-in demo simulates two playlists, a spoken insert, a pause, a lost connection, dropped audio and recovery. It creates a 192 kHz stereo WAV and `demo.report.json`. Each run needs a new output name. Rehearsal never starts a player, opens an audio device, contacts xSchedule or sends lighting data. It works while a separate show is running.
+
+For the control panel, start a real-time rehearsal and open the printed loopback address in a browser on the same computer:
+
+```sh
+xradiotext --rehearse panel.wav --rt-plus --dashboard 0
+```
+
+Preview a message, choose **Set message**, then choose **Automatic** to follow the current step again. The override lasts until cleared or the process exits. In rehearsal it changes the file only. The panel closes when the run ends. Without the dashboard the demo renders as fast as the computer allows.
+
+### Measure the delay
+
+Each entry in `timing` shows the simulated cue (`cue_s`), the first poll that picked it up (`observed_s`), the start of the new group sequence (`start_s`) and when the decoder first assembled the complete text (`complete_s`). All are seconds from the beginning of the file. `delay_s` covers the cue through the complete text. Polling is simulated every 350 ms with 20 ms audio blocks. This measures the digital signal. It cannot predict the car's refresh time.
+
+Compare one change at a time with identical cues. These examples adjust the spacing of station-name groups or the RDS amplitude. The defaults are one station group every four groups and 4% of digital full scale. This percentage does not measure RF deviation.
+
+```sh
+xradiotext --rehearse baseline.wav
+xradiotext --rehearse spacing.wav --ps-interval 6
+xradiotext --rehearse amplitude.wav --rds-percent 6
+```
+
+More text slots can slow station identification. Compare the decoded group counts, peak and errors. The decoder checks the aligned waveform on both channels and skips the initial synchronization group. It is not a receiver for off-air recordings. A nonzero exit means the run failed, a cue was missed, a message was interrupted before completion or a group failed validation. Inspect the report before relying on the result.
+
+After a separate receiver test, record a CSV with header `event,seconds`. For example, `2,39.8` means the second text appeared 39.8 seconds after WAV playback began. Run `xradiotext-decode receiver.wav --observed car.csv`. The field `after_complete_s` measures the remaining delay after the first complete digital message, including playback, RF reception and display refresh.
+
+### Use your own steps and metadata
+
+Save a local JSON list as `steps.local.json`. The example uses short excerpts so you can check transitions quickly.
+
+```json
+[
+  {"playlist": "Friday", "step": "Opening", "duration_s": 8},
+  {"status": "announcement", "duration_s": 5},
+  {"playlist": "Friday", "step": "Finale", "duration_s": 8}
+]
+```
+
+For a song, use the exact playlist and step names. Other states are `paused`, `stopped` and `offline`. Add `"drop_audio": true` to test missing input. The optional `positionms` and `lengthms` fields simulate a point in a longer song, including the early switch to idle. The excerpt duration alone does not trigger that switch.
+
+A private `songs.csv` can supply titles and artists:
+
+```csv
+playlist,step,title,artist
+Friday,Opening,Winter Overture,The Lanterns
+Friday,Finale,After Dark,Night Train
+```
+
+Run the same cue list against a local music file. Omit `--music` to use synthesized tones instead.
+
+```sh
+xradiotext --rehearse rehearsal.wav --script steps.local.json --metadata songs.csv --rt-plus --music excerpt.wav
+```
+
+Music must be 44.1 kHz, 16-bit stereo PCM WAV and cover the full timeline. Each step can run up to ten minutes and each file up to 30 minutes (about 46 MB per minute). Keep private music, metadata, schedules and reports outside the repository.
+
+### Encoder options
+
+| Option | Behavior |
+| --- | --- |
+| `--metadata songs.csv` | Matches the exact playlist and step. Ordinary radios show `Title - Artist` when both fit. Unmapped songs use the step name. |
+| `--rt-plus` | Adds RT+ title and artist tags for compatible radios. Inserts, idle messages and manual text clear song tags. The encoder omits an artist that exceeds 32 characters or would push the combined text over 63. It never tags a truncated title. |
+| `--pty 0` | Program type, 0–29. Leave it at zero unless you know the correct regional code. |
+| `--level`, `--compress`, `--limit` | Optional stereo gain leveling, compression and peak limiting before RDS insertion. Use `--limit` when boosting levels. |
+| `--bass-db 2 --treble-db -1` | Adjust low and high frequencies, in dB. Both default to zero. |
+| `--config settings.local.json` | Load settings such as `{"station":"SHOW FM","rt_plus":true,"limit":true,"lead":18}`. Use underscores in JSON keys. Explicit numeric and text options override the file. Output destinations always come from the command line. |
+
+The wheel installs `xradiotext`, `xradiotext-decode` and a pipe template under `share/xradiotext` in the installation prefix. For a checkout with NumPy installed, the equivalent commands are `python xradiotext.py` and `python xrt_decode.py`. Only the live xSchedule pipe and hardware playback require Linux.
+
 ## Will my hardware work?
 
 The key question is whether a **57 kHz** signal can get from the computer to the FM broadcast. The music you hear occupies a much lower frequency range. A 192 kHz sample rate gives the computer room to generate the RDS signal, but it cannot tell you what the analog electronics will pass.
@@ -115,7 +196,7 @@ The pipe expects 44,100 Hz, signed 16-bit little-endian stereo PCM. Keep the con
 | `--skip` | None | Audio filename without the extension. Repeat for additional interludes. |
 | `--pi` | `1234` | Example station identifier in hexadecimal. Use a consistent, distinct identifier for your show. |
 
-Song names are simplified to ASCII and limited to 63 characters. This prototype sends standard RadioText, not separate RT+ artist and title fields. It polls xSchedule roughly every 350 ms. The car decides when to refresh its display.
+Song names are simplified to ASCII and limited to 63 characters. Standard RadioText is the default. Add `--rt-plus` and `--metadata songs.csv` for separate fields. The encoder polls xSchedule roughly every 350 ms. The car decides when to refresh its display.
 
 ## Troubleshooting
 
@@ -130,7 +211,9 @@ Song names are simplified to ASCII and limited to 63 characters. This prototype 
 
 ## Check the encoder without broadcasting
 
-Run `python3 -m unittest -v` with NumPy installed. The tests recover data from both channels of a generated WAV, verify RDS checkwords and message order, and check playlist and idle behavior. For a live rehearsal without the transmitter, set `SHOW_MONITOR` to a new file path when starting the encoder. This replaces hardware playback with raw 192 kHz S16_LE stereo capture (about 46 MB per minute). Stop it with Ctrl+C.
+Run `python3 -m unittest -v` in the checkout. For an isolated Linux xSchedule integration test, replace `--device hw:CARD=PCH,DEV=0` with `--capture rehearsal.raw` in the launch command. Use a separate show folder, private pipe and player with lighting output disabled. This records raw 192 kHz S16_LE stereo until you press Ctrl+C. The legacy `SHOW_MONITOR` capture setting is also supported. Without a capture destination, hardware playback requires an explicit `--device`.
+
+For the RT+ field layout, see [redsea's RadioText Plus parser](https://github.com/windytan/redsea/blob/master/src/station.cc). The offline decoder in this project works from the generated WAV without installing redsea.
 
 ## Background and credits
 
