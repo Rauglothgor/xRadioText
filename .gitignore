@@ -11,3 +11,9 @@ __pycache__/
 *.xsq
 .env
 *.log
+*.report.json
+*.local.json
+*.csv
+build/
+dist/
+*.egg-info/
