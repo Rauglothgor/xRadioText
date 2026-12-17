@@ -1,0 +1,6 @@
+pcm.!default {
+    type file
+    slave.pcm { type null }
+    file "@FIFO@"
+    format "raw"
+}
